@@ -5,7 +5,7 @@ deps/
 rocm/
 
 # Build output
-src/*/build/
+llama/src/*/build/
 llama/CachyLLama/build/
 llama/CachyLLama/build_temp/
 
@@ -25,7 +25,7 @@ models/
 
 # Logs
 *.log
-!llama/benchmarks/**/*.log
+llama/benchmarks/
 wget-log*
 debug.log
 

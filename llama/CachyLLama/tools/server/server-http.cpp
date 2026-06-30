@@ -375,8 +375,8 @@ bool server_http_context::init(const common_params & params) {
             };
 
             // main index file
-            srv->Get(params.api_prefix + "/",           serve_asset_cached("index.html", true));
-            srv->Get(params.api_prefix + "/index.html", serve_asset_cached("index.html", true));
+            srv->Get(params.api_prefix + "/",           serve_asset_cached("index.html", false));
+            srv->Get(params.api_prefix + "/index.html", serve_asset_cached("index.html", false));
 
             // All remaining assets registered directly from the embedded asset table.
             // PWA revalidation files (sw.js, manifest, version.json) use no-cache;

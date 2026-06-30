@@ -7,11 +7,13 @@
 		SettingsChatToolsTab,
 		SettingsFooter
 	} from '$lib/components/app/settings';
+	import { ModelFitDashboard } from '$lib/components/app/model-fit';
 	import { config, settingsStore } from '$lib/stores/settings.svelte';
 	import {
 		NUMERIC_FIELDS,
 		POSITIVE_INTEGER_FIELDS,
 		SETTINGS_CHAT_SECTIONS,
+		SETTINGS_SECTION_SLUGS,
 		SETTINGS_SECTION_TITLES,
 		type SettingsSection
 	} from '$lib/constants';
@@ -43,9 +45,11 @@
 			SETTINGS_CHAT_SECTIONS[0]
 	);
 
+	let isFitSection = $derived(activeSlug === SETTINGS_SECTION_SLUGS.FIT);
+
 	let localConfig: SettingsConfigType = $state({ ...config() });
 
-	let mobileHeader: { updateCarousel: () => void } | undefined;
+	let mobileHeader: { updateCarousel: () => void } | undefined = $state();
 
 	let fetchInitiated = false;
 
@@ -126,6 +130,9 @@
 	});
 </script>
 
+{#if isFitSection}
+	<ModelFitDashboard />
+{:else}
 <div class="mx-auto flex h-full w-full flex-col md:pl-8" in:fade={{ duration: 150 }}>
 	<div class="flex flex-1 flex-col gap-4 md:flex-row">
 		<SettingsChatDesktopSidebar
@@ -143,8 +150,8 @@
 			bind:this={mobileHeader}
 		/>
 
-		<div class="mx-auto max-w-3xl flex-1">
-			<div class="space-y-6 p-4 md:p-6 md:pt-28">
+		<div class={['mx-auto flex-1', isFitSection ? 'w-full max-w-6xl' : 'max-w-3xl']}>
+			<div class={['space-y-6 p-4 md:p-6 md:pt-28', isFitSection ? 'pb-6' : '']}>
 				<div class="grid">
 					<div class="mb-6 flex items-center gap-2 border-b border-border/30 pb-6 md:flex">
 						<currentSection.icon class="h-5 w-5" />
@@ -156,8 +163,14 @@
 					{:else if currentSection.title === SETTINGS_SECTION_TITLES.IMPORT_EXPORT}
 						<SettingsChatImportExportTab />
 					{:else if currentSection.title === SETTINGS_SECTION_TITLES.FIT}
-						<div class="w-full h-[calc(100vh-18rem)] overflow-hidden rounded-xl border border-border">
-							<iframe src="http://127.0.0.1:8787/" title="llmfit Model Fit" class="w-full h-full border-none bg-background"></iframe>
+						<div
+							class="h-[calc(100vh-15rem)] min-h-[38rem] w-full overflow-hidden rounded-xl border border-border bg-background md:h-[calc(100vh-13rem)]"
+						>
+							<iframe
+								src="http://127.0.0.1:8787/"
+								title="llmfit Model Fit"
+								class="h-full w-full border-none bg-background"
+							></iframe>
 						</div>
 					{:else if currentSection.fields}
 						<div class="space-y-6">
@@ -180,12 +193,15 @@
 					{/if}
 				</div>
 
-				<div class="mt-8 border-t border-border/30 pt-6">
+				<div class={['mt-8 border-t border-border/30 pt-6', isFitSection ? 'hidden' : '']}>
 					<p class="text-xs text-muted-foreground">Settings are saved in browser's localStorage</p>
 				</div>
 			</div>
 
-			<SettingsFooter onReset={handleReset} onSave={handleSave} />
+			{#if !isFitSection}
+				<SettingsFooter onReset={handleReset} onSave={handleSave} />
+			{/if}
 		</div>
 	</div>
 </div>
+{/if}

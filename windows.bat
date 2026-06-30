@@ -1,6 +1,6 @@
 @echo off
-:: windows.bat - Windows Launcher for llama-ai portable setup
-:: Usage: windows.bat [args]
+rem windows.bat - Windows Launcher for llama-ai portable setup
+rem Usage: windows.bat [args]
 
 set SCRIPT_DIR=%~dp0
 set PROJECT_ROOT=%SCRIPT_DIR%
@@ -8,7 +8,7 @@ if "%PROJECT_ROOT:~-1%"=="\" set PROJECT_ROOT=%PROJECT_ROOT:~0,-1%
 
 echo === llama-ai Windows Portable Setup ^& Launcher ===
 
-:: 1. Setup Portable Python
+rem 1. Setup Portable Python
 if exist "%PROJECT_ROOT%\llama\windows\python" goto :skip_python_setup
 
 echo Installing portable Python...
@@ -44,7 +44,7 @@ echo Installing packages...
 :skip_python_setup
 
 
-:: 1b. Check and install VC++ Redistributable if missing
+rem 1b. Check and install VC++ Redistributable if missing
 set VC_REDIST_URL=https://aka.ms/vs/17/release/vc_redist.x64.exe
 set VC_REDIST_NAME=vc_redist.x64.exe
 if defined ProgramFiles(Arm) (
@@ -80,7 +80,7 @@ echo VC++ Redistributable installed.
 :skip_vc_install
 
 
-:: 2. Build CachyLLama if binaries are missing
+rem 2. Build CachyLLama if binaries are missing
 if exist "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" goto :skip_cachy_build
 
 echo Building CachyLLama Vulkan backend (one-time build)...
@@ -127,7 +127,7 @@ echo Build complete.
 :skip_cachy_build
 
 
-:: 2b. Download/Update llmfit based on architecture
+rem 2b. Download/Update llmfit based on architecture
 set LLMFIT_ARCH=x64
 set LLMFIT_ZIP_URL=https://github.com/AlexsJones/llmfit/releases/download/v0.9.34/llmfit-v0.9.34-x86_64-pc-windows-msvc.zip
 
@@ -162,7 +162,7 @@ if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.zip" (
 
 :skip_llmfit_download
 
-:: 2c. Check if llama-server supports --cache-ssd option
+rem 2c. Check if llama-server supports --cache-ssd option
 set "CACHE_ARG="
 if exist "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" (
     "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" --help 2>&1 | findstr /C:"--cache-ssd" >nul
@@ -172,7 +172,7 @@ if exist "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" (
 )
 
 
-:: 3. Handle specific launcher-integrated commands
+rem 3. Handle specific launcher-integrated commands
 if "%~1"=="--recommend" goto :action_recommend
 if "%~1"=="--fit-tui" goto :action_fit_tui
 goto :skip_launcher_commands
@@ -196,7 +196,7 @@ exit /b 0
 :skip_launcher_commands
 
 
-:: 4. Interactive menu when run with no arguments
+rem 4. Interactive menu when run with no arguments
 if not "%~1"=="" goto :skip_interactive_menu
 
 set GGUF_COUNT=0
@@ -234,7 +234,7 @@ exit /b 0
 :skip_interactive_menu
 
 
-:: 4b. Menu Actions
+rem 4b. Menu Actions
 :action_start_router
 set AUTO_LAUNCH_BROWSER=true
 set PATH=%PROJECT_ROOT%\llama\windows\python;%PROJECT_ROOT%\llama\windows\python\Scripts;%PATH%
@@ -248,7 +248,7 @@ if %ERRORLEVEL% equ 0 (
         start "" /B "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" serve --port 8787
     )
     echo Running llama-server on http://localhost:9090...
-    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" --host 0.0.0.0 --port 9090 %CACHE_ARG%
+    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" --host 0.0.0.0 --port 9090 --ui-mcp-proxy %CACHE_ARG%
 )
 exit /b 0
 
@@ -273,7 +273,7 @@ if %ERRORLEVEL% equ 0 (
         start "" /B "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" serve --port 8787
     )
     echo Running llama-server on http://localhost:9090...
-    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "%DEFAULT_MODEL%" --host 0.0.0.0 --port 9090 %CACHE_ARG%
+    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "%DEFAULT_MODEL%" --host 0.0.0.0 --port 9090 --ui-mcp-proxy %CACHE_ARG%
 )
 exit /b 0
 
@@ -296,7 +296,7 @@ if %ERRORLEVEL% equ 0 (
 exit /b 0
 
 
-:: 5. Launching
+rem 5. Launching
 set PATH=%PROJECT_ROOT%\llama\windows\python;%PROJECT_ROOT%\llama\windows\python\Scripts;%PATH%
 
 where bash >nul 2>nul
@@ -323,5 +323,5 @@ if %ERRORLEVEL% equ 0 (
         start "" /B "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" serve --port 8787
     )
     echo Running llama-server on http://127.0.0.1:9090...
-    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "models\%MODEL_NAME%.gguf" --host 0.0.0.0 --port 9090 %CACHE_ARG%
+    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "models\%MODEL_NAME%.gguf" --host 0.0.0.0 --port 9090 --ui-mcp-proxy %CACHE_ARG%
 )

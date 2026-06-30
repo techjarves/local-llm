@@ -67,7 +67,12 @@
 		activeRouteId?: string;
 		activeRoutePrefix?: string;
 		activeUrlIncludes?: string;
+		inactiveUrlIncludes?: string;
 	}): boolean {
+		if (item.inactiveUrlIncludes && page.url?.hash?.includes(item.inactiveUrlIncludes)) {
+			return false;
+		}
+
 		if (item.activeRouteId) {
 			return page.route.id === item.activeRouteId;
 		}

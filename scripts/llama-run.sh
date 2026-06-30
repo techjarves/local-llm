@@ -1427,7 +1427,7 @@ KV_CACHE_DIR="$PROJECT_ROOT/llama/kv-cache"
 mkdir -p "$KV_CACHE_DIR"
 
 SERVER_ARGS="--host $HOST --port $PORT"
-SERVER_ARGS="$SERVER_ARGS -fa on --jinja"
+    SERVER_ARGS="$SERVER_ARGS -fa on --jinja --ui-mcp-proxy"
 SERVER_ARGS="$SERVER_ARGS --reasoning ${OVERRIDE_REASONING:-off}"
 # Cap reasoning tokens to prevent think loops (disabled for SSM models that don't think)
 [[ -n "$OVERRIDE_REASONING_BUDGET" && "$OVERRIDE_REASONING_BUDGET" != "0" ]] && SERVER_ARGS="$SERVER_ARGS --reasoning-budget $OVERRIDE_REASONING_BUDGET"
@@ -1516,6 +1516,59 @@ fi
 
 if [[ "$SERVER_MODE" == true ]]; then
     kill_existing_server "$PORT"
+    wait_for_tcp_port() {
+        local host="$1"
+        local port="$2"
+        local attempts="${3:-40}"
+        local count=0
+        while ! python3 - "$host" "$port" <<'PY' 2>/dev/null && [[ $count -lt $attempts ]]; do
+import socket
+import sys
+
+host = sys.argv[1]
+port = int(sys.argv[2])
+sock = socket.socket()
+sock.settimeout(0.25)
+sock.connect((host, port))
+sock.close()
+PY
+            sleep 0.25
+            count=$((count + 1))
+        done
+        [[ $count -lt $attempts ]]
+    }
+
+    start_llmfit_backend() {
+        if [[ "$IS_DARWIN" == true ]]; then
+            LLMFIT_BIN="$PROJECT_ROOT/llama/mac/bin/llmfit"
+        else
+            LLMFIT_BIN="$PROJECT_ROOT/llama/linux/bin/llmfit"
+        fi
+
+        if [[ ! -x "$LLMFIT_BIN" ]]; then
+            echo -e "${YELLOW}Warning: llmfit binary is missing; Model Fit tab will be unavailable.${NC}"
+            return 1
+        fi
+
+        local llmfit_log="$PROJECT_ROOT/llama/llmfit.log"
+        echo -e "${BLUE}Starting llmfit model recommender backend on http://localhost:8787/...${NC}"
+        "$LLMFIT_BIN" serve --port 8787 >"$llmfit_log" 2>&1 &
+        local llmfit_pid=$!
+
+        if wait_for_tcp_port 127.0.0.1 8787 40; then
+            return 0
+        fi
+
+        if kill -0 "$llmfit_pid" 2>/dev/null; then
+            echo -e "${YELLOW}Warning: llmfit did not become ready on port 8787 yet; continuing startup.${NC}"
+        else
+            echo -e "${YELLOW}Warning: llmfit exited before opening port 8787. See $llmfit_log.${NC}"
+        fi
+        return 1
+    }
+
+    start_llmfit_backend || true
+
     if [[ "${AUTO_LAUNCH_BROWSER:-}" == "true" ]]; then
         open_browser_when_ready() {
             local count=0
@@ -1535,15 +1588,6 @@ if [[ "$SERVER_MODE" == true ]]; then
         }
         open_browser_when_ready &
     fi
-    if [[ "$IS_DARWIN" == true ]]; then
-        LLMFIT_BIN="$PROJECT_ROOT/llama/mac/bin/llmfit"
-    else
-        LLMFIT_BIN="$PROJECT_ROOT/llama/linux/bin/llmfit"
-    fi
-    if [[ -x "$LLMFIT_BIN" ]]; then
-        echo -e "${BLUE}Starting llmfit model recommender backend on http://localhost:8787/...${NC}"
-        "$LLMFIT_BIN" serve --port 8787 >/dev/null 2>&1 &
-    fi
     echo -e "${BLUE}Starting server on ${HOST}:${PORT}...${NC}"
     eval "$EXEC_ENV" "$LLAMA_SERVER" $COMMON_ARGS $SERVER_ARGS
 else
@@ -1553,4 +1597,3 @@ else
         eval "$EXEC_ENV" "$LLAMA_BIN" $COMMON_ARGS -n $N_PREDICT "$PROMPT"
     fi
 fi
-

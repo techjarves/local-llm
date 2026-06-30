@@ -49,11 +49,6 @@ const STANDALONE_SECTIONS: { title: SettingsSectionTitle; slug: string; icon: Co
 		title: SETTINGS_SECTION_TITLES.IMPORT_EXPORT,
 		slug: SETTINGS_SECTION_SLUGS.IMPORT_EXPORT,
 		icon: Database
-	},
-	{
-		title: SETTINGS_SECTION_TITLES.FIT,
-		slug: SETTINGS_SECTION_SLUGS.FIT,
-		icon: Cpu
 	}
 ];
 

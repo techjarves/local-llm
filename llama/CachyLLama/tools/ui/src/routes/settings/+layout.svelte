@@ -4,7 +4,7 @@
 	import { browser } from '$app/environment';
 	import { page } from '$app/state';
 	import { ActionIcon } from '$lib/components/app';
-	import { SETTINGS_FALLBACK_EXIT_ROUTE } from '$lib/constants';
+	import { SETTINGS_FALLBACK_EXIT_ROUTE, SETTINGS_SECTION_SLUGS } from '$lib/constants';
 
 	let { children } = $props();
 
@@ -25,11 +25,17 @@
 			goto(SETTINGS_FALLBACK_EXIT_ROUTE);
 		}
 	}
+
+	let isModelFit = $derived(
+		(page.params as Record<string, string | undefined>).section === SETTINGS_SECTION_SLUGS.FIT
+	);
 </script>
 
-<div class="fixed top-4.5 right-4 z-50 md:hidden">
-	<ActionIcon icon={X} tooltip="Close" onclick={handleClose} />
-</div>
+{#if !isModelFit}
+	<div class="fixed top-4.5 right-4 z-50 md:hidden">
+		<ActionIcon icon={X} tooltip="Close" onclick={handleClose} />
+	</div>
+{/if}
 
 <div class="min-h-full">
 	{@render children?.()}

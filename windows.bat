@@ -205,7 +205,7 @@ for %%f in ("%PROJECT_ROOT%\models\*.gguf") do (
     set "LAST_MODEL=%%f"
 )
 
-if "%GGUF_COUNT%"=="0" goto :action_prompt_downloader
+if "%GGUF_COUNT%"=="0" goto action_prompt_downloader
 
 echo.
 echo Choose an action:
@@ -215,9 +215,9 @@ echo 3] List models in models/ folder
 echo 4] Quit
 set /p choice="Select option [1]: "
 if "%choice%"=="" set choice=1
-if "%choice%"=="1" goto :action_start_default
-if "%choice%"=="2" goto :action_llmfit
-if "%choice%"=="3" goto :action_list_models
+if "%choice%"=="1" goto action_start_default
+if "%choice%"=="2" goto action_llmfit
+if "%choice%"=="3" goto action_list_models
 exit /b 0
 
 :action_prompt_downloader
@@ -225,7 +225,7 @@ echo.
 echo No local GGUF models found in models/ directory.
 set /p choice="Would you like to start the server and open the Web UI in your browser to download models? [Y/n]: "
 if "%choice%"=="" set choice=y
-if /i "%choice%"=="y" goto :action_start_router
+if /i "%choice%"=="y" goto action_start_router
 echo.
 echo To run hardware recommendation: windows.bat --recommend
 echo To run interactive model browser: windows.bat --fit-tui
@@ -243,6 +243,10 @@ if %ERRORLEVEL% equ 0 (
     bash "%PROJECT_ROOT%\scripts\llama-run.sh" --server
 ) else (
     start http://localhost:9090
+    taskkill /F /IM llmfit.exe 2>nul
+    if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" (
+        start "" /B "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" serve --port 8787
+    )
     echo Running llama-server on http://localhost:9090...
     "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" --host 0.0.0.0 --port 9090 %CACHE_ARG%
 )
@@ -252,7 +256,7 @@ exit /b 0
 for %%f in ("%PROJECT_ROOT%\models\*.gguf") do (
     set "DEFAULT_MODEL=%%f"
     set "DEFAULT_MODEL_NAME=%%~nf"
-    goto :exec_start_default
+    goto exec_start_default
 )
 :exec_start_default
 echo.
@@ -264,6 +268,10 @@ if %ERRORLEVEL% equ 0 (
     bash "%PROJECT_ROOT%\scripts\llama-run.sh" --server -m "%DEFAULT_MODEL%"
 ) else (
     start http://localhost:9090
+    taskkill /F /IM llmfit.exe 2>nul
+    if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" (
+        start "" /B "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" serve --port 8787
+    )
     echo Running llama-server on http://localhost:9090...
     "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "%DEFAULT_MODEL%" --host 0.0.0.0 --port 9090 %CACHE_ARG%
 )
@@ -310,6 +318,10 @@ if %ERRORLEVEL% equ 0 (
         exit /b 1
     )
 
+    taskkill /F /IM llmfit.exe 2>nul
+    if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" (
+        start "" /B "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" serve --port 8787
+    )
     echo Running llama-server on http://127.0.0.1:9090...
     "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "models\%MODEL_NAME%.gguf" --host 0.0.0.0 --port 9090 %CACHE_ARG%
 )

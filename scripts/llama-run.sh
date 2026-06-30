@@ -83,19 +83,19 @@ detect_backend() {
     fi
 
     # macOS: prefer Metal (only Apple Silicon has GPU acceleration)
-    if [[ "$(uname -s)" == "Darwin" ]] && [[ -x "$PROJECT_ROOT/src/cachy-llama-metal/build/bin/llama-server" ]]; then
+    if [[ "$(uname -s)" == "Darwin" ]] && [[ -x "$PROJECT_ROOT/llama/src/cachy-llama-metal/build/bin/llama-server" ]]; then
         BACKEND="metal"
         return 0
     fi
 
     # Check for Vulkan first (default backend - best stability on RDNA3)
-    if [[ -x "$PROJECT_ROOT/src/cachy-llama-vulkan/build/bin/llama-server" ]]; then
+    if [[ -x "$PROJECT_ROOT/llama/src/cachy-llama-vulkan/build/bin/llama-server" ]]; then
         BACKEND="vulkan"
         return 0
     fi
 
     # Check for ROCm (optional backend - known issues with some archs)
-    if [[ -x "$PROJECT_ROOT/src/cachy-llama-rocm/build/bin/llama-server" ]]; then
+    if [[ -x "$PROJECT_ROOT/llama/src/cachy-llama-rocm/build/bin/llama-server" ]]; then
         BACKEND="rocm"
         return 0
     fi
@@ -1480,12 +1480,13 @@ fi
 
 kill_existing_server() {
     local port="$1"
-    # Kill any llama-server processes (including ones bound to this port)
+    # Kill any llama-server and llmfit processes
     pkill -9 llama-server 2>/dev/null || true
-    # Also kill any process holding our port (lsof works on macOS + Linux)
+    pkill -9 llmfit 2>/dev/null || true
+    # Also kill any process holding our ports (lsof works on macOS + Linux)
     if command -v lsof &>/dev/null; then
         local pids
-        pids=$(lsof -ti tcp:"$port" 2>/dev/null) || true
+        pids=$(lsof -ti tcp:"$port",tcp:8787 2>/dev/null) || true
         if [[ -n "$pids" ]]; then
             echo "$pids" | xargs kill -9 2>/dev/null || true
         fi
@@ -1533,6 +1534,15 @@ if [[ "$SERVER_MODE" == true ]]; then
             fi
         }
         open_browser_when_ready &
+    fi
+    if [[ "$IS_DARWIN" == true ]]; then
+        LLMFIT_BIN="$PROJECT_ROOT/llama/mac/bin/llmfit"
+    else
+        LLMFIT_BIN="$PROJECT_ROOT/llama/linux/bin/llmfit"
+    fi
+    if [[ -x "$LLMFIT_BIN" ]]; then
+        echo -e "${BLUE}Starting llmfit model recommender backend on http://localhost:8787/...${NC}"
+        "$LLMFIT_BIN" serve --port 8787 >/dev/null 2>&1 &
     fi
     echo -e "${BLUE}Starting server on ${HOST}:${PORT}...${NC}"
     eval "$EXEC_ENV" "$LLAMA_SERVER" $COMMON_ARGS $SERVER_ARGS

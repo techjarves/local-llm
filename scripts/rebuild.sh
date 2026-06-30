@@ -545,6 +545,26 @@ check_prereqs
 [[ "$BUILD_VULKAN" == true ]] && build_vulkan
 [[ "$BUILD_METAL" == true ]]  && build_metal
 
+# Copy binaries to target execution folders for launchers
+if [[ "$BUILD_METAL" == true ]]; then
+    mkdir -p "$PROJECT_ROOT/llama/mac/bin"
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-metal/build/bin/llama-server" "$PROJECT_ROOT/llama/mac/bin/" 2>/dev/null || true
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-metal/build/bin/llama-cli" "$PROJECT_ROOT/llama/mac/bin/" 2>/dev/null || true
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-metal/build/bin"/*.dylib "$PROJECT_ROOT/llama/mac/bin/" 2>/dev/null || true
+fi
+if [[ "$BUILD_VULKAN" == true ]]; then
+    mkdir -p "$PROJECT_ROOT/llama/linux/bin"
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-vulkan/build/bin/llama-server" "$PROJECT_ROOT/llama/linux/bin/" 2>/dev/null || true
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-vulkan/build/bin/llama-cli" "$PROJECT_ROOT/llama/linux/bin/" 2>/dev/null || true
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-vulkan/build/bin"/*.so "$PROJECT_ROOT/llama/linux/bin/" 2>/dev/null || true
+fi
+if [[ "$BUILD_ROCM" == true ]]; then
+    mkdir -p "$PROJECT_ROOT/llama/linux/bin"
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-rocm/build/bin/llama-server" "$PROJECT_ROOT/llama/linux/bin/" 2>/dev/null || true
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-rocm/build/bin/llama-cli" "$PROJECT_ROOT/llama/linux/bin/" 2>/dev/null || true
+    cp "$PROJECT_ROOT/llama/src/cachy-llama-rocm/build/bin"/*.so "$PROJECT_ROOT/llama/linux/bin/" 2>/dev/null || true
+fi
+
 echo ""
 echo -e "${GREEN}=== Build Complete ===${NC}"
 echo ""

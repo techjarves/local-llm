@@ -34,8 +34,7 @@ debug.log
 *.zip
 
 # CLIO (managed automatically)
-.clio/*
-!.clio/instructions.md
+.clio/
 patches-archive/
 llama/kv-cache/
 llama/ssd-cache/

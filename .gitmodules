@@ -1,3 +1,0 @@
-[submodule "CachyLLama"]
-	path = llama/CachyLLama
-	url = git@github.com:fewtarius/CachyLLama.git

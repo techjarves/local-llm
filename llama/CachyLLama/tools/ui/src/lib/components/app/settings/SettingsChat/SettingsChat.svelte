@@ -157,7 +157,7 @@
 						<SettingsChatImportExportTab />
 					{:else if currentSection.title === SETTINGS_SECTION_TITLES.FIT}
 						<div class="w-full h-[calc(100vh-18rem)] overflow-hidden rounded-xl border border-border">
-							<iframe src="http://localhost:8787/" title="llmfit Model Fit" class="w-full h-full border-none bg-background"></iframe>
+							<iframe src="http://127.0.0.1:8787/" title="llmfit Model Fit" class="w-full h-full border-none bg-background"></iframe>
 						</div>
 					{:else if currentSection.fields}
 						<div class="space-y-6">

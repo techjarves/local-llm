@@ -345,9 +345,9 @@ _recommend_gtt_gb() {
 #   LLAMA_CMAKE_CPU_FLAGS - CMake flags string (e.g. "-DGGML_AVX512=ON -DGGML_AVX512_BF16=ON ...")
 
 _detect_cpu_isa() {
-    # macOS Apple Silicon: no x86 SIMD detection needed
-    if [[ "$LLAMA_PLATFORM" == "macos" ]]; then
-        LLAMA_CPU_ISA="apple_silicon"
+    # macOS Apple Silicon or Linux ARM64: no x86 SIMD detection needed
+    if [[ "$LLAMA_PLATFORM" == "macos" || "$(uname -m)" == "aarch64" || "$(uname -m)" == "arm64" ]]; then
+        LLAMA_CPU_ISA="arm64"
         LLAMA_CMAKE_CPU_FLAGS=""
         return 0
     fi

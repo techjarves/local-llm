@@ -6,7 +6,8 @@ rocm/
 
 # Build output
 src/*/build/
-CachyLLama/build/
+llama/CachyLLama/build/
+llama/CachyLLama/build_temp/
 
 # Llama.cpp source (managed as git submodules)
 
@@ -24,7 +25,7 @@ models/
 
 # Logs
 *.log
-!benchmarks/**/*.log
+!llama/benchmarks/**/*.log
 wget-log*
 debug.log
 
@@ -36,9 +37,21 @@ debug.log
 .clio/*
 !.clio/instructions.md
 patches-archive/
-kv-cache/
-ssd-cache/
+llama/kv-cache/
+llama/ssd-cache/
 
 # Transient
 patches/
-scratch/
+llama/scratch/
+
+# Portable runtimes and compiled binaries
+llama/mac/
+llama/linux/
+llama/windows/
+
+# Python cache
+__pycache__/
+*.pyc
+
+# OS files
+.DS_Store

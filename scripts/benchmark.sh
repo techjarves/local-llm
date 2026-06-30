@@ -18,17 +18,17 @@ set -euo pipefail
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
 MODEL_DIR="$PROJECT_ROOT/models"
-SSD_CACHE_DIR="$PROJECT_ROOT/ssd-cache"
+SSD_CACHE_DIR="$PROJECT_ROOT/llama/ssd-cache"
 SCRATCH_DIR="$PROJECT_ROOT/scratch"
 
 # Timestamped output directory
 TIMESTAMP=$(date +%Y%m%d-%H%M)
-BENCH_DIR="$PROJECT_ROOT/benchmarks/$TIMESTAMP"
+BENCH_DIR="$PROJECT_ROOT/llama/benchmarks/$TIMESTAMP"
 mkdir -p "$BENCH_DIR"
 
 # Backend paths
-ROCM_BIN="$PROJECT_ROOT/src/cachy-llama-rocm/build/bin"
-VULKAN_BIN="$PROJECT_ROOT/src/cachy-llama-vulkan/build/bin"
+ROCM_BIN="$PROJECT_ROOT/llama/CachyLLama/build_temp/bin"
+VULKAN_BIN="$PROJECT_ROOT/llama/CachyLLama/build_temp/bin"
 
 # Default settings
 PORT=9090
@@ -94,7 +94,10 @@ discover_models() {
     printf '%s\n' "${found[@]}"
 }
 
-mapfile -t MODELS < <(discover_models)
+MODELS=()
+while IFS= read -r line; do
+    [[ -n "$line" ]] && MODELS+=("$line")
+done < <(discover_models)
 
 # If no models found, show error
 if [[ ${#MODELS[@]} -eq 0 ]]; then
@@ -108,8 +111,20 @@ fi
 
 get_binary() {
     local backend="$1"
-    if [[ "$backend" == "vulkan" ]]; then
-        echo "$VULKAN_BIN"
+    if [[ "$backend" == "metal" ]]; then
+        if [[ -d "$PROJECT_ROOT/llama/mac/bin" ]]; then
+            echo "$PROJECT_ROOT/llama/mac/bin"
+        else
+            echo "$PROJECT_ROOT/llama/CachyLLama/build_temp/bin"
+        fi
+    elif [[ "$backend" == "vulkan" ]]; then
+        if [[ -d "$PROJECT_ROOT/llama/linux/bin" ]]; then
+            echo "$PROJECT_ROOT/llama/linux/bin"
+        elif [[ -d "$PROJECT_ROOT/llama/windows/bin" ]]; then
+            echo "$PROJECT_ROOT/llama/windows/bin"
+        else
+            echo "$VULKAN_BIN"
+        fi
     else
         echo "$ROCM_BIN"
     fi
@@ -166,7 +181,7 @@ wait_for_server() {
         local http_code
         http_code=$(echo "$resp" | tail -1)
         local body
-        body=$(echo "$resp" | head -n -1)
+        body=$(echo "$resp" | sed '$d')
 
         if [[ "$http_code" == "200" ]] && echo "$body" | grep -q "gguf"; then
             return 0
@@ -215,7 +230,7 @@ start_server() {
 
     # Get profile from llama-run.sh
     local profile
-    profile=$(./llama-run.sh --print-profile --server --model "$MODEL_DIR/$model" --backend "$backend" | tail -n +2) || {
+    profile=$("$SCRIPT_DIR/llama-run.sh" --print-profile --server --model "$MODEL_DIR/$model" --backend "$backend" | tail -n +2) || {
         log_error "Failed to get profile from llama-run.sh"
         return 1
     }
@@ -225,7 +240,7 @@ start_server() {
 
     local llama_bin
     llama_bin=$(get_binary "$backend")
-    [[ ! -x "$llama_bin/llama-server" ]] && { log_error "Binary not found: $llama_bin/llama-server"; return 1; }
+    [[ ! -f "$llama_bin/llama-server" ]] && { log_error "Binary not found: $llama_bin/llama-server"; return 1; }
 
     local cmd=("$llama_bin/llama-server")
     cmd+=(-m "$MODEL_PATH")
@@ -818,7 +833,7 @@ Tests SSD prompt caching performance using direct API calls at 3 prompt sizes
 Prompts use public domain text from The Count of Monte Cristo (Project Gutenberg).
 
 OPTIONS:
-    --backend BACKEND   Backend: rocm, vulkan, or both (default: vulkan)
+    --backend BACKEND   Backend: rocm, vulkan, metal, or both (default: vulkan)
     --port PORT         Server port (default: 9090)
     --ctx SIZE          Context size (default: 32768)
     --ngl LAYERS        GPU layers (default: 99)
@@ -871,7 +886,7 @@ while [[ $# -gt 0 ]]; do
     esac
 done
 
-[[ "$BACKEND" != "rocm" && "$BACKEND" != "vulkan" && "$BACKEND" != "both" ]] && { log_error "Invalid backend: $BACKEND"; usage; exit 1; }
+[[ "$BACKEND" != "rocm" && "$BACKEND" != "vulkan" && "$BACKEND" != "metal" && "$BACKEND" != "both" ]] && { log_error "Invalid backend: $BACKEND"; usage; exit 1; }
 
 echo ""
 echo "========================================"
@@ -888,12 +903,12 @@ echo ""
 fetch_source_text || exit 1
 
 # Check binaries
-for be in rocm vulkan; do
+for be in rocm vulkan metal; do
     if [[ "$BACKEND" == "both" ]] || [[ "$BACKEND" == "$be" ]]; then
         bin_dir=$(get_binary "$be")
-        if [[ ! -x "$bin_dir/llama-server" ]]; then
+        if [[ ! -f "$bin_dir/llama-server" ]]; then
             log_error "$be binary not found: $bin_dir/llama-server"
-            log_info "Run: ./scripts/rebuild.sh"
+            log_info "Run: ./mac.sh or ./scripts/rebuild.sh"
             exit 1
         fi
         log_ok "$be binary: $bin_dir/llama-server"
@@ -907,7 +922,7 @@ done
 trap 'stop_server' EXIT
 
 # Run benchmarks
-for be in rocm vulkan; do
+for be in rocm vulkan metal; do
     if [[ "$BACKEND" == "both" ]] || [[ "$BACKEND" == "$be" ]]; then
         mkdir -p "$BENCH_DIR/$be"
 

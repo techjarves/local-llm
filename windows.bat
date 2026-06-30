@@ -1,0 +1,315 @@
+@echo off
+:: windows.bat - Windows Launcher for llama-ai portable setup
+:: Usage: windows.bat [args]
+
+set SCRIPT_DIR=%~dp0
+set PROJECT_ROOT=%SCRIPT_DIR%
+if "%PROJECT_ROOT:~-1%"=="\" set PROJECT_ROOT=%PROJECT_ROOT:~0,-1%
+
+echo === llama-ai Windows Portable Setup ^& Launcher ===
+
+:: 1. Setup Portable Python
+if exist "%PROJECT_ROOT%\llama\windows\python" goto :skip_python_setup
+
+echo Installing portable Python...
+if not exist "%PROJECT_ROOT%\llama\windows" mkdir "%PROJECT_ROOT%\llama\windows"
+
+echo Downloading Python embeddable zip...
+ver >nul
+curl -L -o "%PROJECT_ROOT%\llama\windows\python.zip" https://www.python.org/ftp/python/3.10.11/python-3.10.11-embed-amd64.zip
+if %ERRORLEVEL% neq 0 (
+    echo Error: Failed to download portable Python.
+    exit /b 1
+)
+
+if not exist "%PROJECT_ROOT%\llama\windows\python" mkdir "%PROJECT_ROOT%\llama\windows\python"
+echo Extracting Python...
+tar -xf "%PROJECT_ROOT%\llama\windows\python.zip" -C "%PROJECT_ROOT%\llama\windows\python"
+del "%PROJECT_ROOT%\llama\windows\python.zip"
+
+rem Enable site-packages in embeddable python
+echo Configuring Python path...
+powershell -Command "(gc '%PROJECT_ROOT%\llama\windows\python\python310._pth') -replace '#import site', 'import site' | Out-File -encoding ASCII '%PROJECT_ROOT%\llama\windows\python\python310._pth'"
+
+rem Bootstrap pip
+echo Bootstrapping pip...
+curl -L -o "%PROJECT_ROOT%\llama\windows\python\get-pip.py" https://bootstrap.pypa.io/get-pip.py
+"%PROJECT_ROOT%\llama\windows\python\python.exe" "%PROJECT_ROOT%\llama\windows\python\get-pip.py" --no-warn-script-location
+del "%PROJECT_ROOT%\llama\windows\python\get-pip.py"
+
+rem Install dependencies
+echo Installing packages...
+"%PROJECT_ROOT%\llama\windows\python\python.exe" -m pip install huggingface_hub urllib3 --no-warn-script-location
+
+:skip_python_setup
+
+
+:: 1b. Check and install VC++ Redistributable if missing
+set VC_REDIST_URL=https://aka.ms/vs/17/release/vc_redist.x64.exe
+set VC_REDIST_NAME=vc_redist.x64.exe
+if defined ProgramFiles(Arm) (
+    set VC_REDIST_URL=https://aka.ms/vs/17/release/vc_redist.arm64.exe
+    set VC_REDIST_NAME=vc_redist.arm64.exe
+)
+
+if exist "%SystemRoot%\System32\vcruntime140.dll" goto :skip_vc_install
+
+echo.
+echo =======================================================================
+echo WARNING: Microsoft Visual C++ Redistributable is missing!
+echo This is required to run the local LLM server and hardware tools.
+echo =======================================================================
+echo.
+set /p install_vc="Would you like to download and install the official Microsoft VC++ Redistributable? [Y/n]: "
+if "%install_vc%"=="" set install_vc=y
+if /i not "%install_vc%"=="y" goto :skip_vc_install
+
+echo Downloading installer from Microsoft...
+if not exist "%PROJECT_ROOT%\llama\windows" mkdir "%PROJECT_ROOT%\llama\windows"
+powershell -ExecutionPolicy Bypass -File "%PROJECT_ROOT%\llama\windows\download.ps1" "%VC_REDIST_URL%" "%PROJECT_ROOT%\llama\windows\%VC_REDIST_NAME%"
+if not exist "%PROJECT_ROOT%\llama\windows\%VC_REDIST_NAME%" (
+    echo Error: Failed to download VC++ Redistributable.
+    goto :skip_vc_install
+)
+
+echo Launching installer... Please approve the User Account Control (UAC) prompt if it appears.
+start /wait "" "%PROJECT_ROOT%\llama\windows\%VC_REDIST_NAME%" /install /passive /norestart
+del "%PROJECT_ROOT%\llama\windows\%VC_REDIST_NAME%" 2>nul
+echo VC++ Redistributable installed.
+
+:skip_vc_install
+
+
+:: 2. Build CachyLLama if binaries are missing
+if exist "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" goto :skip_cachy_build
+
+echo Building CachyLLama Vulkan backend (one-time build)...
+
+where cmake >nul 2>nul
+if %ERRORLEVEL% neq 0 (
+    echo CMake not found. Downloading precompiled Vulkan/CPU binaries...
+    if not exist "%PROJECT_ROOT%\llama\windows\bin" mkdir "%PROJECT_ROOT%\llama\windows\bin"
+    powershell -ExecutionPolicy Bypass -File "%PROJECT_ROOT%\llama\windows\download.ps1" "https://github.com/ggml-org/llama.cpp/releases/download/b9847/llama-b9847-bin-win-vulkan-x64.zip" "%PROJECT_ROOT%\llama\windows\bin\llama_win.zip"
+    if exist "%PROJECT_ROOT%\llama\windows\bin\llama_win.zip" (
+        powershell -Command "Expand-Archive -Path '%PROJECT_ROOT%\llama\windows\bin\llama_win.zip' -DestinationPath '%PROJECT_ROOT%\llama\windows\bin' -Force"
+        del "%PROJECT_ROOT%\llama\windows\bin\llama_win.zip" 2>nul
+        echo Precompiled binaries installed portably.
+        goto :skip_cachy_build
+    ) else (
+        echo Error: Failed to download precompiled binaries. Please install Build Tools/CMake first.
+        exit /b 1
+    )
+)
+
+if not exist "%PROJECT_ROOT%\llama\CachyLLama\build_temp" mkdir "%PROJECT_ROOT%\llama\CachyLLama\build_temp"
+cd "%PROJECT_ROOT%\llama\CachyLLama\build_temp"
+
+cmake .. -DCMAKE_BUILD_TYPE=Release -DGGML_VULKAN=ON -DGGML_CPU=ON -DLLAMA_BUILD_SERVER=ON -DLLAMA_BUILD_TESTS=OFF -DLLAMA_BUILD_EXAMPLES=ON
+
+cmake --build . --config Release -j4
+
+if %ERRORLEVEL% neq 0 (
+    echo Error: Build failed.
+    cd "%PROJECT_ROOT%"
+    exit /b 1
+)
+
+if not exist "%PROJECT_ROOT%\llama\windows\bin" mkdir "%PROJECT_ROOT%\llama\windows\bin"
+copy bin\Release\llama-server.exe "%PROJECT_ROOT%\llama\windows\bin\"
+copy bin\Release\llama-cli.exe "%PROJECT_ROOT%\llama\windows\bin\"
+rem Copy shared libraries (.dll) needed at runtime
+copy bin\Release\*.dll "%PROJECT_ROOT%\llama\windows\bin\" 2>nul
+
+cd "%PROJECT_ROOT%"
+rmdir /s /q "%PROJECT_ROOT%\llama\CachyLLama\build_temp"
+echo Build complete.
+
+:skip_cachy_build
+
+
+:: 2b. Download/Update llmfit based on architecture
+set LLMFIT_ARCH=x64
+set LLMFIT_ZIP_URL=https://github.com/AlexsJones/llmfit/releases/download/v0.9.34/llmfit-v0.9.34-x86_64-pc-windows-msvc.zip
+
+if defined ProgramFiles(Arm) (
+    set LLMFIT_ARCH=arm64
+    set LLMFIT_ZIP_URL=https://github.com/AlexsJones/llmfit/releases/download/v0.9.34/llmfit-v0.9.34-aarch64-pc-windows-msvc.zip
+)
+
+if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" (
+    if not exist "%PROJECT_ROOT%\llama\windows\bin\llmfit_%LLMFIT_ARCH%.txt" (
+        echo Detected architecture change or incorrect llmfit version. Reinstalling...
+        del "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" 2>nul
+        del "%PROJECT_ROOT%\llama\windows\bin\llmfit_x64.txt" 2>nul
+        del "%PROJECT_ROOT%\llama\windows\bin\llmfit_arm64.txt" 2>nul
+    )
+)
+
+if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" goto :skip_llmfit_download
+
+echo Downloading portable hardware analyzer (llmfit) for %LLMFIT_ARCH%...
+if not exist "%PROJECT_ROOT%\llama\windows\bin" mkdir "%PROJECT_ROOT%\llama\windows\bin"
+
+powershell -ExecutionPolicy Bypass -File "%PROJECT_ROOT%\llama\windows\download.ps1" "%LLMFIT_ZIP_URL%" "%PROJECT_ROOT%\llama\windows\bin\llmfit.zip"
+if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.zip" (
+    powershell -Command "Expand-Archive -Path '%PROJECT_ROOT%\llama\windows\bin\llmfit.zip' -DestinationPath '%PROJECT_ROOT%\llama\windows\bin' -Force; Move-Item -Path '%PROJECT_ROOT%\llama\windows\bin\llmfit-*\llmfit.exe' -Destination '%PROJECT_ROOT%\llama\windows\bin\llmfit.exe' -Force; Remove-Item -Path '%PROJECT_ROOT%\llama\windows\bin\llmfit-*' -Recurse -Force"
+    del "%PROJECT_ROOT%\llama\windows\bin\llmfit.zip" 2>nul
+    echo. > "%PROJECT_ROOT%\llama\windows\bin\llmfit_%LLMFIT_ARCH%.txt"
+    echo llmfit installed portably.
+) else (
+    echo Warning: Failed to download llmfit.
+)
+
+:skip_llmfit_download
+
+:: 2c. Check if llama-server supports --cache-ssd option
+set "CACHE_ARG="
+if exist "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" (
+    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" --help 2>&1 | findstr /C:"--cache-ssd" >nul
+    if %ERRORLEVEL% equ 0 (
+        set CACHE_ARG=--cache-ssd "%PROJECT_ROOT%\llama\kv-cache"
+    )
+)
+
+
+:: 3. Handle specific launcher-integrated commands
+if "%~1"=="--recommend" goto :action_recommend
+if "%~1"=="--fit-tui" goto :action_fit_tui
+goto :skip_launcher_commands
+
+:action_recommend
+if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" (
+    "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" --cli fit -p -n 10
+) else (
+    echo Error: llmfit.exe is missing.
+)
+exit /b 0
+
+:action_fit_tui
+if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" (
+    "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe"
+) else (
+    echo Error: llmfit.exe is missing.
+)
+exit /b 0
+
+:skip_launcher_commands
+
+
+:: 4. Interactive menu when run with no arguments
+if not "%~1"=="" goto :skip_interactive_menu
+
+set GGUF_COUNT=0
+for %%f in ("%PROJECT_ROOT%\models\*.gguf") do (
+    set /a GGUF_COUNT+=1
+    set "LAST_MODEL=%%f"
+)
+
+if "%GGUF_COUNT%"=="0" goto :action_prompt_downloader
+
+echo.
+echo Choose an action:
+echo 1] Start Chat Server and Web UI [default]
+echo 2] Run Hardware Analysis and Model Fit [llmfit]
+echo 3] List models in models/ folder
+echo 4] Quit
+set /p choice="Select option [1]: "
+if "%choice%"=="" set choice=1
+if "%choice%"=="1" goto :action_start_default
+if "%choice%"=="2" goto :action_llmfit
+if "%choice%"=="3" goto :action_list_models
+exit /b 0
+
+:action_prompt_downloader
+echo.
+echo No local GGUF models found in models/ directory.
+set /p choice="Would you like to start the server and open the Web UI in your browser to download models? [Y/n]: "
+if "%choice%"=="" set choice=y
+if /i "%choice%"=="y" goto :action_start_router
+echo.
+echo To run hardware recommendation: windows.bat --recommend
+echo To run interactive model browser: windows.bat --fit-tui
+exit /b 0
+
+:skip_interactive_menu
+
+
+:: 4b. Menu Actions
+:action_start_router
+set AUTO_LAUNCH_BROWSER=true
+set PATH=%PROJECT_ROOT%\llama\windows\python;%PROJECT_ROOT%\llama\windows\python\Scripts;%PATH%
+where bash >nul 2>nul
+if %ERRORLEVEL% equ 0 (
+    bash "%PROJECT_ROOT%\scripts\llama-run.sh" --server
+) else (
+    start http://localhost:9090
+    echo Running llama-server on http://localhost:9090...
+    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" --host 0.0.0.0 --port 9090 %CACHE_ARG%
+)
+exit /b 0
+
+:action_start_default
+for %%f in ("%PROJECT_ROOT%\models\*.gguf") do (
+    set "DEFAULT_MODEL=%%f"
+    set "DEFAULT_MODEL_NAME=%%~nf"
+    goto :exec_start_default
+)
+:exec_start_default
+echo.
+echo Starting server with default model: %DEFAULT_MODEL_NAME%
+set AUTO_LAUNCH_BROWSER=true
+set PATH=%PROJECT_ROOT%\llama\windows\python;%PROJECT_ROOT%\llama\windows\python\Scripts;%PATH%
+where bash >nul 2>nul
+if %ERRORLEVEL% equ 0 (
+    bash "%PROJECT_ROOT%\scripts\llama-run.sh" --server -m "%DEFAULT_MODEL%"
+) else (
+    start http://localhost:9090
+    echo Running llama-server on http://localhost:9090...
+    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "%DEFAULT_MODEL%" --host 0.0.0.0 --port 9090 %CACHE_ARG%
+)
+exit /b 0
+
+:action_llmfit
+if exist "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe" (
+    "%PROJECT_ROOT%\llama\windows\bin\llmfit.exe"
+) else (
+    echo Error: llmfit.exe is missing.
+)
+exit /b 0
+
+:action_list_models
+set PATH=%PROJECT_ROOT%\llama\windows\python;%PROJECT_ROOT%\llama\windows\python\Scripts;%PATH%
+where bash >nul 2>nul
+if %ERRORLEVEL% equ 0 (
+    bash "%PROJECT_ROOT%\scripts\llama-run.sh" --list-models
+) else (
+    "%PROJECT_ROOT%\llama\windows\python\python.exe" -c "import os; print('\n'.join([f for f in os.listdir('models') if f.endswith('.gguf')]))"
+)
+exit /b 0
+
+
+:: 5. Launching
+set PATH=%PROJECT_ROOT%\llama\windows\python;%PROJECT_ROOT%\llama\windows\python\Scripts;%PATH%
+
+where bash >nul 2>nul
+if %ERRORLEVEL% equ 0 (
+    echo Found bash shell. Launching via llama-run.sh...
+    bash "%PROJECT_ROOT%\scripts\llama-run.sh" %*
+) else (
+    echo Bash shell not found. Launching llama-server natively...
+    rem Extract model name if provided
+    set MODEL_NAME=
+    if "%~1"=="--server" (
+        set MODEL_NAME=%~2
+    )
+
+    if "%MODEL_NAME%"=="" (
+        echo Usage: windows.bat --server [model_name]
+        echo Please specify a model name. Available models:
+        "%PROJECT_ROOT%\llama\windows\python\python.exe" -c "import os; print('\n'.join([f for f in os.listdir('models') if f.endswith('.gguf')]))"
+        exit /b 1
+    )
+
+    echo Running llama-server on http://127.0.0.1:9090...
+    "%PROJECT_ROOT%\llama\windows\bin\llama-server.exe" -m "models\%MODEL_NAME%.gguf" --host 0.0.0.0 --port 9090 %CACHE_ARG%
+)
